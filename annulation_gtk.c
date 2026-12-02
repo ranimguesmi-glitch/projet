@@ -10,9 +10,11 @@
 
 /* =====================================================
    MODULE COMPLEMENTAIRE : ANNULATION
-   Annule la DERNIERE demande confirmee qui n'a pas encore ete distribuee.
-   Les operations en attente (operations.txt) sont rangees dans une PILE :
-   la derniere operation ajoutee est au sommet, donc la premiere annulee (LIFO).
+   L'utilisateur choisit LA demande (donc le beneficiaire) a annuler
+   parmi les demandes confirmees pas encore distribuees.
+   Les operations en attente (operations.txt) sont rangees dans une
+   LISTE CHAINEE : on peut supprimer n'importe quel element,
+   pas seulement le dernier.
    ===================================================== */
 
 /* =====================================================
@@ -95,78 +97,91 @@ int beneficiaire_nom(int id, char nom[]){
 }
 
 /* =====================================================
-   PILE DES OPERATIONS EN ATTENTE (fichier operations.txt)
+   LISTE DES OPERATIONS EN ATTENTE (fichier operations.txt)
+   Meme format de fichier qu'avant : id_ben|id_res|qte
+   La liste garde l'ordre du fichier (premiere ligne = premiere demande).
    ===================================================== */
 
 typedef struct Operation{
     int id_ben;                // ID du beneficiaire
     int id_res;                // ID de la ressource
     int qte;                   // quantite demandee
-    struct Operation *next;    // l'operation situee juste en dessous dans la pile
+    struct Operation *next;    // l'operation suivante dans la liste
 }Operation;
 
-Operation *pile = NULL;        // le sommet de la pile (NULL = pile vide)
+Operation *liste = NULL;       // tete de la liste (NULL = aucune operation)
 
-/// empiler : place une operation au sommet de la pile
-void empiler(int id_ben, int id_res, int qte){
+/// vide toute la liste (libere la memoire)
+void liberer_liste(void){
+    while(liste){
+        Operation *p = liste;
+        liste = liste->next;
+        free(p);
+    }
+}
+
+/// ajoute une operation a la FIN de la liste (on garde l'ordre du fichier)
+void ajouter_fin(int id_ben, int id_res, int qte){
     Operation *o = malloc(sizeof(Operation));
     o->id_ben = id_ben;
     o->id_res = id_res;
     o->qte = qte;
-    o->next = pile;            // l'ancien sommet passe en dessous
-    pile = o;                  // la nouvelle operation devient le sommet
-}
-
-/// pile_vide : retourne 1 si la pile est vide, sinon 0
-int pile_vide(void){
-    return pile == NULL;
-}
-
-/// depiler : retire l'operation du sommet et la copie dans *out
-/// retourne 0 si la pile est vide
-int depiler(Operation *out){
-    if(pile_vide()){
-        return 0;
+    o->next = NULL;
+    if(liste == NULL){
+        liste = o;
     }
-    Operation *o = pile;
-    *out = *o;
-    pile = o->next;            // l'operation situee en dessous devient le sommet
-    free(o);
-    return 1;
+    else{
+        Operation *p = liste;
+        while(p->next) p = p->next;
+        p->next = o;
+    }
 }
 
-/// vide toute la pile (libere la memoire)
-void vider_pile(void){
-    Operation x;
-    while(depiler(&x));
-}
-
-/// recharge la pile depuis operations.txt
-/// la derniere ligne du fichier est empilee en dernier : elle se retrouve au sommet
-void charger_pile(void){
-    vider_pile();
+/// recharge la liste depuis operations.txt
+void charger_liste(void){
+    liberer_liste();
     FILE *f = fopen(F_OPS, "r");
     if(f == NULL) return;
     int b, r, q;
     while(fscanf(f, "%d|%d|%d\n", &b, &r, &q) == 3){
-        empiler(b, r, q);
+        ajouter_fin(b, r, q);
     }
     fclose(f);
 }
 
-/// ecrit la pile dans le fichier en commencant par le FOND (recursif),
-/// pour retrouver l'ordre d'origine : la derniere ligne du fichier reste le sommet
-void ecrire_pile(Operation *o, FILE *f){
-    if(o == NULL) return;
-    ecrire_pile(o->next, f);   // d'abord les operations du dessous
-    fprintf(f, "%d|%d|%d\n", o->id_ben, o->id_res, o->qte);
-}
-
-void sauvegarder_pile(void){
+/// ecrit la liste dans operations.txt (simple parcours, dans l'ordre)
+void sauvegarder_liste(void){
     FILE *f = fopen(F_OPS, "w");
     if(f == NULL) return;
-    ecrire_pile(pile, f);
+    for(Operation *o = liste; o; o = o->next){
+        fprintf(f, "%d|%d|%d\n", o->id_ben, o->id_res, o->qte);
+    }
     fclose(f);
+}
+
+/// supprime l'operation situee a la position pos (0 = premiere) et la copie dans *out
+/// retourne 0 si la position n'existe pas
+int supprimer_position(int pos, Operation *out){
+    Operation *prec = NULL;
+    Operation *cur = liste;
+    int i = 0;
+    while(cur != NULL && i < pos){     // on avance jusqu'a l'element voulu
+        prec = cur;
+        cur = cur->next;
+        i++;
+    }
+    if(cur == NULL){
+        return 0;
+    }
+    *out = *cur;
+    if(prec == NULL){
+        liste = cur->next;             // on supprime la tete
+    }
+    else{
+        prec->next = cur->next;        // l'element d'avant saute par-dessus celui supprime
+    }
+    free(cur);
+    return 1;
 }
 
 /* =====================================================
@@ -231,39 +246,53 @@ void marquer_demande_annulee(const char *nomb, const char *nomr, int q){
    INTERFACE GTK
    ===================================================== */
 
-GtkWidget *win, *label, *grille;
+GtkWidget *win, *label, *grille, *combo;
 
-/// affiche la pile : le sommet en premier (c'est la prochaine operation annulee)
+/// affiche les demandes en attente et remplit la liste deroulante de choix
 void afficher(void){
-    charger_pile();
+    charger_liste();
     charger_res();
     gtk_container_foreach(GTK_CONTAINER(grille), (GtkCallback)gtk_widget_destroy, NULL);
-    char *titres[] = {"", "Beneficiaire", "Ressource", "Quantite"};
+    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(combo));
+
+    char *titres[] = {"N", "Beneficiaire", "Ressource", "Quantite"};
     for(int i = 0; i < 4; i++){
         gtk_grid_attach(GTK_GRID(grille), gtk_label_new(titres[i]), i, 0, 1, 1);
     }
     int ligne = 1;
-    for(Operation *o = pile; o; o = o->next){
+    for(Operation *o = liste; o; o = o->next){
         char nomb[50] = "(supprime)";
         beneficiaire_nom(o->id_ben, nomb);     // si introuvable, on garde "(supprime)"
         Ressource *r = res_trouver(o->id_res);
-        char q[20];
+        const char *nomr = r ? r->nom : "(supprimee)";
+
+        char num[20], q[20], choix[200];
+        sprintf(num, "%d", ligne);
         sprintf(q, "%d", o->qte);
-        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(ligne == 1 ? "->" : ""),          0, ligne, 1, 1);
-        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(nomb),                            1, ligne, 1, 1);
-        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(r ? r->nom : "(supprimee)"),      2, ligne, 1, 1);
-        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(q),                               3, ligne, 1, 1);
+        snprintf(choix, sizeof(choix), "%d - %s - %s - quantite %d", ligne, nomb, nomr, o->qte);
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), choix);
+
+        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(num),  0, ligne, 1, 1);
+        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(nomb), 1, ligne, 1, 1);
+        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(nomr), 2, ligne, 1, 1);
+        gtk_grid_attach(GTK_GRID(grille), gtk_label_new(q),    3, ligne, 1, 1);
         ligne++;
     }
     gtk_widget_show_all(grille);
 }
 
-/// annule la derniere demande confirmee : remet le stock, retire l'operation de la pile
+/// annule la demande choisie : remet le stock, retire l'operation de la liste
 void on_annuler(GtkWidget *w, gpointer d){
-    charger_pile();                            // etat actuel du fichier operations.txt
+    int pos = gtk_combo_box_get_active(GTK_COMBO_BOX(combo));
+    if(pos < 0){
+        gtk_label_set_text(GTK_LABEL(label), "Choisissez d'abord la demande a annuler");
+        return;
+    }
+
+    charger_liste();                           // etat actuel du fichier operations.txt
     Operation o;
-    if(depiler(&o) == 0){
-        gtk_label_set_text(GTK_LABEL(label), "Aucune demande a annuler");
+    if(supprimer_position(pos, &o) == 0){
+        gtk_label_set_text(GTK_LABEL(label), "Cette demande n'existe plus");
         afficher();
         return;
     }
@@ -279,12 +308,12 @@ void on_annuler(GtkWidget *w, gpointer d){
         if(ben_ok){
             marquer_demande_annulee(nomb, r->nom, o.qte);
         }
-        gtk_label_set_text(GTK_LABEL(label), "Derniere demande annulee : stock remis");
+        gtk_label_set_text(GTK_LABEL(label), "Demande annulee : stock remis");
     }
     else{
         gtk_label_set_text(GTK_LABEL(label), "Demande annulee, mais la ressource n'existe plus : stock non remis");
     }
-    sauvegarder_pile();                        // operations.txt ne contient plus l'operation annulee
+    sauvegarder_liste();                       // operations.txt ne contient plus l'operation annulee
     afficher();
 }
 
@@ -298,15 +327,17 @@ int main(int argc, char **argv)
     gtk_init(&argc, &argv);
 
     win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_title(GTK_WINDOW(win), "Annulation de la derniere demande");
+    gtk_window_set_title(GTK_WINDOW(win), "Annulation d'une demande");
     gtk_window_set_default_size(GTK_WINDOW(win), 500, 400);
     g_signal_connect(win, "destroy", G_CALLBACK(gtk_main_quit), NULL);
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
     gtk_container_set_border_width(GTK_CONTAINER(box), 10);
     gtk_container_add(GTK_CONTAINER(win), box);
 
-    GtkWidget *info = gtk_label_new("Demandes confirmees pas encore distribuees (la premiere ligne sera annulee) :");
-    GtkWidget *b1 = gtk_button_new_with_label("Annuler la derniere demande confirmee");
+    GtkWidget *info = gtk_label_new("Demandes confirmees pas encore distribuees :");
+    GtkWidget *info2 = gtk_label_new("Choisissez la demande du beneficiaire a annuler :");
+    combo = gtk_combo_box_text_new();
+    GtkWidget *b1 = gtk_button_new_with_label("Annuler la demande choisie");
     GtkWidget *b2 = gtk_button_new_with_label("Actualiser");
     g_signal_connect(b1, "clicked", G_CALLBACK(on_annuler), NULL);
     g_signal_connect(b2, "clicked", G_CALLBACK(on_actualiser), NULL);
@@ -316,9 +347,11 @@ int main(int argc, char **argv)
     label = gtk_label_new("");
 
     gtk_container_add(GTK_CONTAINER(box), info);
+    gtk_container_add(GTK_CONTAINER(box), grille);
+    gtk_container_add(GTK_CONTAINER(box), info2);
+    gtk_container_add(GTK_CONTAINER(box), combo);
     gtk_container_add(GTK_CONTAINER(box), b1);
     gtk_container_add(GTK_CONTAINER(box), b2);
-    gtk_container_add(GTK_CONTAINER(box), grille);
     gtk_container_add(GTK_CONTAINER(box), label);
 
     afficher();
