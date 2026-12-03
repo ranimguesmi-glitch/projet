@@ -2,8 +2,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <limits.h>
-#include <errno.h>
 
 #define F_RES "ressources.txt"
 #define F_BEN "beneficiaires.txt"
@@ -98,7 +96,7 @@ typedef struct Demande{
     char beneficiaire[50];
     char res[50];
     int qte;
-    int etat;              // 1 = confirme, 0 = refuse (stock insuffisant), 2 = annule
+    int etat;              // 1 = confirme, 0 = refuse (stock insuffisant), 2 = annule (module annulation)
     struct Demande *next;
 }Demande;
 
@@ -185,7 +183,9 @@ void afficher(void){
 
     for(Demande *d = file.tete; d; d = d->next){
         sprintf(cmd, "%d x %s", d->qte, d->res);
-        const char *etat = (d->etat == 1) ? "Confirme" : (d->etat == 2) ? "Annule" : "Refuse : stock insuffisant";
+        const char *etat = "Refuse : stock insuffisant";
+        if(d->etat == 1) etat = "Confirme";
+        else if(d->etat == 2) etat = "Annule";
         gtk_grid_attach(GTK_GRID(grille), gtk_label_new(d->beneficiaire), 0, ligne, 1, 1);
         gtk_grid_attach(GTK_GRID(grille), gtk_label_new(cmd),             1, ligne, 1, 1);
         gtk_grid_attach(GTK_GRID(grille), gtk_label_new(etat),            2, ligne, 1, 1);
@@ -194,31 +194,12 @@ void afficher(void){
     gtk_widget_show_all(grille);
 }
 
-/* Convertit un texte en entier.
-   Retourne 1 si TOUT le texte est un entier valide, 0 sinon (champ vide, "abc", "12abc", nombre trop grand).
-   Contrairement a atoi(), qui renvoie 0 sans prevenir quand le texte n'est pas un nombre. */
-int lire_entier(const char *texte, int *valeur){
-    char *fin;
-    errno = 0;
-    long v = strtol(texte, &fin, 10);
-    if(texte[0] == '\0' || *fin != '\0' || errno != 0 || v < INT_MIN || v > INT_MAX){
-        return 0;
-    }
-    *valeur = (int)v;
-    return 1;
-}
-
 /// ajoute la demande ET la traite directement
 void on_ajouter(GtkWidget *w, gpointer d){
-    int b = 0, r = 0, q = 0;
+    int b = atoi(gtk_entry_get_text(GTK_ENTRY(e_ben)));
+    int r = atoi(gtk_entry_get_text(GTK_ENTRY(e_res)));
+    int q = atoi(gtk_entry_get_text(GTK_ENTRY(e_qte)));
     char nomb[50];
-
-    if(!lire_entier(gtk_entry_get_text(GTK_ENTRY(e_ben)), &b) ||
-       !lire_entier(gtk_entry_get_text(GTK_ENTRY(e_res)), &r) ||
-       !lire_entier(gtk_entry_get_text(GTK_ENTRY(e_qte)), &q)){
-        gtk_label_set_text(GTK_LABEL(label), "Erreur : les 3 champs doivent etre des nombres entiers");
-        return;
-    }
 
     if(b <= 0 || r <= 0 || q <= 0){
         gtk_label_set_text(GTK_LABEL(label), "Erreur : donnees invalides");
@@ -228,6 +209,8 @@ void on_ajouter(GtkWidget *w, gpointer d){
         gtk_label_set_text(GTK_LABEL(label), "Erreur : beneficiaire introuvable");
         return;
     }
+    vider_file();                           // on relit demandes.txt : le module annulation
+    dem_charger();                          // a pu passer une demande a l'etat 2 (annule)
     charger_res();                          // stock ACTUEL lu dans le fichier
     Ressource *res = res_trouver(r);
     if(res == NULL){

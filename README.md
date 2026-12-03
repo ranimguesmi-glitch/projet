@@ -1,6 +1,39 @@
+# Gestion des ressources (C + GTK3)
+
+Application en langage C avec une interface graphique GTK3 pour gérer les ressources d'un système de distribution (module « Gestion des ressources »).
+
+### Gestion des ressources:
+Ajouter une ressource (ID, nom, stock)
+Supprimer une ressource par son ID
+Afficher toutes les ressources dans un tableau (ID, Nom, Stock)
+Contrôle de l'ID : impossible d'ajouter deux ressources avec le même ID
+Messages d'erreur affichés dans la fenêtre
+Sauvegarde automatique dans un fichier "ressources.txt" et rechargement au démarrage
+liste chaînée : gestion dynamique des ressources, facilitant leur ajout, leur suppression et leur parcours.
+
+
+### Gestion des bénéficiaires:
+Ajout d'un bénéficiaire(ID,nom,localisation)
+gestion de la livraison(Activer ou désactiver l'option de livraison)
+Suppression d'un bénéficiaire par son id
+Contrôle de l'ID : impossible d'ajouter deux ressources avec le même ID
+Afficher les bénéficiaires dans un tableau graphique GTK trier par ID
+Enregistrer les informations dans le fichier beneficiaires.txt et rechargement au démarrage
+Arbre binaire de recherche (ABR) : organisation et recherche des bénéficiaires par ID
+
+
+### Prérequis:                                                                     
+Compilateur gcc
+Bibliothèque GTK3
+
+### Exécution:                             
+Windows :                             
+./ressources.exe
+./beneficiaires.exe
+
 # Gestion d'aide : ressources, bénéficiaires, demandes, distribution et statistiques
 
-Application de bureau écrite en **C** avec **GTK 3**. Elle permet de gérer des ressources (stock), des bénéficiaires, des demandes d'aide, la distribution (retrait sur place ou livraison par un livreur) et d'afficher des statistiques sous forme de graphiques. Un module d'annulation permet aussi de défaire la dernière demande confirmée.
+Application de bureau écrite en **C** avec **GTK 3**. Elle permet de gérer des ressources (stock), des bénéficiaires, des demandes d'aide, l'annulation d'une demande, la distribution (retrait sur place ou livraison par un livreur) et d'afficher des statistiques sous forme de graphiques.
 
 Toutes les données sont stockées dans des fichiers `.txt` (aucune base de données).
 
@@ -13,9 +46,8 @@ Toutes les données sont stockées dans des fichiers `.txt` (aucune base de donn
 3. [Fichiers de données](#3-fichiers-de-données)
 4. [Utilisation pas à pas](#4-utilisation-pas-à-pas)
 5. [Description des modules et des fonctions](#5-description-des-modules-et-des-fonctions)
-6. [Modules complémentaires](#6-modules-complémentaires)
-7. [Règles de saisie](#7-règles-de-saisie)
-8. [Limites connues](#8-limites-connues)
+6. [Règles de saisie](#6-règles-de-saisie)
+7. [Limites connues](#7-limites-connues)
 
 ---
 
@@ -26,9 +58,9 @@ Toutes les données sont stockées dans des fichiers `.txt` (aucune base de donn
 | `ressources_gtk.c` | Gestion des ressources et de leur stock | Liste chaînée triée par ID |
 | `beneficiaires_gtk.c` | Gestion des bénéficiaires (avec ou sans livraison) | Arbre binaire de recherche |
 | `demandes_gtk.c` | Enregistrement des demandes et contrôle du stock | File (premier arrivé, premier servi) |
+| `annulation_gtk.c` | Annulation de la demande d'un bénéficiaire choisi (avant distribution) | Liste chaînée |
 | `distribution_gtk.c` | Traitement des demandes confirmées : dépôt le plus proche et livreur | Listes chaînées |
 | `statistiques_gtk.c` | Statistiques et graphiques en barres | Tableaux triés |
-| `annulation_gtk.c` | **Module complémentaire** : annulation de la dernière demande confirmée | Pile (dernier entré, premier sorti) |
 | `villes.txt`, `depots.txt`, `livreurs.txt` | Données de configuration à fournir | Fichiers texte |
 
 Chaque fichier `.c` est un **programme indépendant** avec sa propre fenêtre. Les programmes communiquent entre eux uniquement par les fichiers `.txt`.
@@ -55,9 +87,9 @@ cd /c/chemin/vers/ton/projet
 gcc ressources_gtk.c     -o ressources     $(pkg-config --cflags --libs gtk+-3.0)
 gcc beneficiaires_gtk.c  -o beneficiaires  $(pkg-config --cflags --libs gtk+-3.0)
 gcc demandes_gtk.c       -o demandes       $(pkg-config --cflags --libs gtk+-3.0)
+gcc annulation_gtk.c     -o annulation     $(pkg-config --cflags --libs gtk+-3.0)
 gcc distribution_gtk.c   -o distribution   $(pkg-config --cflags --libs gtk+-3.0)
 gcc statistiques_gtk.c   -o stats          $(pkg-config --cflags --libs gtk+-3.0)
-gcc annulation_gtk.c     -o annulation     $(pkg-config --cflags --libs gtk+-3.0)
 ```
 
 ### Lancement
@@ -66,9 +98,9 @@ gcc annulation_gtk.c     -o annulation     $(pkg-config --cflags --libs gtk+-3.0
 ./ressources.exe
 ./beneficiaires.exe
 ./demandes.exe
+./annulation.exe
 ./distribution.exe
 ./stats.exe
-./annulation.exe
 ```
 
 > **Important :** lancez toujours les programmes depuis **le même dossier**. Ils lisent et écrivent les fichiers `.txt` dans le dossier courant.
@@ -106,10 +138,10 @@ depots.txt          livreurs.txt
 
 | Fichier | Format | Écrit par |
 |---|---|---|
-| `ressources.txt` | `id\|nom\|stock` | ressources, demandes |
+| `ressources.txt` | `id\|nom\|stock` | ressources, demandes, annulation |
 | `beneficiaires.txt` | `id\|nom\|livraison\|localisation` (`-` si pas de livraison) | beneficiaires |
 | `demandes.txt` | `beneficiaire\|ressource\|quantite\|etat` (1 = confirmé, 0 = refusé, 2 = annulé) | demandes, annulation |
-| `operations.txt` | `id_beneficiaire\|id_ressource\|quantite` (demandes confirmées en attente de traitement) | demandes, distribution, annulation |
+| `operations.txt` | `id_beneficiaire\|id_ressource\|quantite` (demandes confirmées en attente de traitement) | demandes, annulation, distribution |
 | `distributions.txt` | `beneficiaire\|ressource\|quantite\|livraison\|depot\|livreur` | distribution |
 
 ---
@@ -122,12 +154,14 @@ depots.txt          livreurs.txt
 4. **Demandes** : saisir l'ID du bénéficiaire, l'ID de la ressource et la quantité.
    - Stock suffisant : la demande est **confirmée**, le stock diminue et l'opération est notée dans `operations.txt`.
    - Stock insuffisant : la demande est **refusée** et le stock ne change pas.
-5. **Distribution** : cliquer sur **« Traiter les distributions confirmées »**.
+5. **Annulation** (facultatif, avant la distribution) : ouvrir `annulation`, choisir dans la liste déroulante la demande du bénéficiaire à annuler, puis cliquer sur **« Annuler la demande choisie »**.
+   - La quantité est remise dans `ressources.txt`.
+   - La demande passe à l'état « Annulé » dans `demandes.txt`.
+   - L'opération est retirée de `operations.txt`, elle ne sera donc pas distribuée.
+6. **Distribution** : cliquer sur **« Traiter les distributions confirmées »**.
    - Sans livraison : la distribution est enregistrée en « Retrait ».
    - Avec livraison : le dépôt le plus proche de la ville du bénéficiaire est trouvé, puis un livreur de ce dépôt est affecté.
-6. **Statistiques** : ouvrir `stats` et cliquer sur **« Actualiser »** pour voir les graphiques.
-
-> **Annulation (facultatif)** : avant l'étape 5, `annulation` permet d'annuler la dernière demande confirmée (erreur de saisie, par exemple). Le stock est remis et la demande passe à l'état « Annulé ». Une demande déjà distribuée ne peut plus être annulée. Fermez puis rouvrez `demandes` après une annulation pour voir l'état à jour.
+7. **Statistiques** : ouvrir `stats` et cliquer sur **« Actualiser »** pour voir les graphiques.
 
 > Si une distribution reste « en attente », vérifiez : le bénéficiaire existe toujours, sa ville est dans `villes.txt`, `depots.txt` et `livreurs.txt` sont enregistrés et corrects. Les opérations en attente sont conservées dans `operations.txt` et seront retraitées au prochain clic.
 
@@ -147,8 +181,7 @@ Liste chaînée de `Ressource` (`id`, `nom`, `stock`), **triée par ID**.
 | `res_supprimer(id)` | Retire la ressource de la liste, libère la mémoire et sauvegarde. Retourne 0 si l'ID est introuvable. |
 | `charger()` | Lit `ressources.txt` au démarrage et reconstruit la liste. |
 | `afficher()` | Vide puis reconstruit le tableau (ID, Nom, Stock) dans la fenêtre. |
-| `lire_entier(texte, &valeur)` | Convertit un texte en entier **en vérifiant que tout le texte est un nombre** (refuse `abc`, `12abc`, un champ vide ou un nombre trop grand). Retourne 1 si le texte est valide, 0 sinon. |
-| `on_ajouter()` | Bouton « Ajouter » : vérifie que l'ID et le stock sont des entiers, puis les données (ID > 0, nom de 1 à 49 caractères sans `\|`, stock ≥ 0), ajoute, sauvegarde et rafraîchit. |
+| `on_ajouter()` | Bouton « Ajouter » : lit les champs, vérifie les données (ID > 0, nom de 1 à 49 caractères, stock ≥ 0), ajoute, sauvegarde et rafraîchit. |
 | `on_supprimer()` | Bouton « Supprimer (par ID) » : supprime la ressource dont l'ID est saisi. |
 | `main()` | Crée la fenêtre, charge les données et lance la boucle GTK. |
 
@@ -173,8 +206,7 @@ Arbre binaire de recherche de `Beneficiaire` (`id`, `nom`, `livraison`, `localis
 | `afficher()` | Reconstruit le tableau (ID, Nom, Livraison, Localisation). |
 | `on_livraison()` | Active la liste des villes quand « Livraison » est coché, la désactive et la vide sinon. |
 | `charger_villes_combo()` | Remplit la liste déroulante avec les villes de `villes.txt`. Retourne le nombre de villes lues. |
-| `lire_entier(texte, &valeur)` | Convertit un texte en entier **en vérifiant que tout le texte est un nombre** (refuse `abc`, `12abc`, un champ vide ou un nombre trop grand). Retourne 1 si le texte est valide, 0 sinon. |
-| `on_ajouter()` | Vérifie que l'ID est un entier, puis les données (ID > 0, nom valide, pas de `\|`, ville choisie si livraison), ajoute et sauvegarde. |
+| `on_ajouter()` | Vérifie les données (ID > 0, nom valide, pas de `\|`, ville choisie si livraison), ajoute et sauvegarde. |
 | `on_supprimer()` | Supprime le bénéficiaire dont l'ID est saisi. |
 | `main()` | Crée la fenêtre, charge les villes et les données, lance GTK. |
 
@@ -194,13 +226,31 @@ Les demandes sont stockées dans une **file** : la première demande enregistré
 | `vider_file()` | Vide toute la file. |
 | `dem_sauvegarder()` | Écrit la file dans `demandes.txt`. |
 | `dem_charger()` | Relit `demandes.txt` au démarrage. |
-| `afficher()` | Affiche les demandes (bénéficiaire, commande, état : « Confirmé », « Annulé » ou « Refusé : stock insuffisant »). |
-| `lire_entier(texte, &valeur)` | Convertit un texte en entier **en vérifiant que tout le texte est un nombre** (refuse `abc`, `12abc`, un champ vide ou un nombre trop grand). Retourne 1 si le texte est valide, 0 sinon. |
-| `on_ajouter()` | Valide la demande : les 3 champs sont des entiers, bénéficiaire et ressource existants, stock suffisant ? Si oui, diminue le stock et écrit dans `operations.txt`. Sinon, la demande est refusée. |
+| `afficher()` | Affiche les demandes (bénéficiaire, commande, état : « Confirmé », « Refusé : stock insuffisant » ou « Annulé »). |
+| `on_ajouter()` | Relit `demandes.txt`, puis valide la demande : bénéficiaire et ressource existants, stock suffisant ? Si oui, diminue le stock et écrit dans `operations.txt`. Sinon, la demande est refusée. |
 | `on_supprimer_tout()` | Supprime toutes les demandes après confirmation. |
 | `main()` | Crée la fenêtre et lance GTK. |
 
-### 5.4 `distribution_gtk.c` : distribution et livraison
+### 5.4 `annulation_gtk.c` : annulation d'une demande
+
+Les opérations en attente de `operations.txt` sont rangées dans une **liste chaînée** (dans l'ordre du fichier). L'utilisateur choisit la demande à annuler, donc le bénéficiaire concerné : on peut supprimer un élément à n'importe quelle position, pas seulement le dernier.
+
+| Fonction | Description |
+|---|---|
+| `liberer_res()`, `charger_res()`, `sauvegarder_res()`, `res_trouver(id)` | Gèrent la liste des ressources (stock actuel relu dans `ressources.txt`). |
+| `beneficiaire_nom(id, nom)` | Retrouve le nom d'un bénéficiaire dans `beneficiaires.txt`. Retourne 0 s'il n'existe plus. |
+| `liberer_liste()` | Libère toute la liste des opérations. |
+| `ajouter_fin(b, r, q)` | Ajoute une opération à la fin de la liste. |
+| `charger_liste()` | Relit `operations.txt` et reconstruit la liste. |
+| `sauvegarder_liste()` | Réécrit `operations.txt` à partir de la liste. |
+| `supprimer_position(pos, out)` | Retire l'opération située à la position choisie (l'élément précédent est relié au suivant). Retourne 0 si la position n'existe pas. |
+| `marquer_demande_annulee(nomb, nomr, q)` | Passe la demande confirmée correspondante à l'état 2 (annulé) dans `demandes.txt`. |
+| `afficher()` | Affiche les demandes en attente et remplit la liste déroulante de choix. |
+| `on_annuler()` | Supprime l'opération choisie, remet le stock, marque la demande annulée et sauvegarde. |
+| `on_actualiser()` | Bouton « Actualiser ». |
+| `main()` | Crée la fenêtre et lance GTK. |
+
+### 5.5 `distribution_gtk.c` : distribution et livraison
 
 | Fonction | Description |
 |---|---|
@@ -221,7 +271,7 @@ Les demandes sont stockées dans une **file** : la première demande enregistré
 | `on_traiter()` | Bouton « Traiter les distributions confirmées » : lance `traiter_tout` et affiche un message de bilan. |
 | `main()` | Crée la fenêtre et lance GTK. |
 
-### 5.5 `statistiques_gtk.c` : statistiques et graphiques
+### 5.6 `statistiques_gtk.c` : statistiques et graphiques
 
 Les statistiques sont calculées à partir de `distributions.txt` (distributions déjà traitées).
 
@@ -237,93 +287,22 @@ Les statistiques sont calculées à partir de `distributions.txt` (distributions
 | `on_actualiser()` | Bouton « Actualiser ». |
 | `main()` | Crée la fenêtre avec les deux graphiques. |
 
-### 5.6 `annulation_gtk.c` : annulation de la dernière demande
-
-Pile de `Operation` (`id_ben`, `id_res`, `qte`) construite à partir de `operations.txt` : la dernière ligne du fichier est au **sommet** de la pile.
-
-| Fonction | Description |
-|---|---|
-| `charger_res()` / `sauvegarder_res()` / `res_trouver(id)` | Lisent et écrivent `ressources.txt` pour remettre le stock (même principe que le module demandes). |
-| `beneficiaire_nom(id, nom)` | Retrouve le nom d'un bénéficiaire dans `beneficiaires.txt`. |
-| `empiler(b, r, q)` | Place une opération au sommet de la pile. |
-| `depiler(out)` | Retire l'opération du sommet et la copie dans `out`. Retourne 0 si la pile est vide. |
-| `pile_vide()` | Retourne 1 si la pile est vide. |
-| `vider_pile()` | Libère toute la mémoire de la pile. |
-| `charger_pile()` | Relit `operations.txt` et empile chaque ligne, de la première à la dernière. |
-| `ecrire_pile(o, f)` | Écrit la pile dans le fichier **en commençant par le fond** (récursif), pour garder l'ordre d'origine. |
-| `sauvegarder_pile()` | Réécrit `operations.txt` sans l'opération annulée. |
-| `marquer_demande_annulee(nomb, nomr, q)` | Passe à l'état 2 (annulé) la demande confirmée la plus récente qui correspond, dans `demandes.txt`. |
-| `afficher()` | Affiche la pile, sommet en premier (la flèche `->` indique la prochaine annulation). |
-| `on_annuler()` | Bouton « Annuler la dernière demande confirmée » : dépile, remet la quantité dans le stock, marque la demande « Annulé » et sauvegarde. |
-| `on_actualiser()` | Bouton « Actualiser » : relit les fichiers et réaffiche la pile. |
-| `main()` | Crée la fenêtre et lance GTK. |
-
 ---
 
-## 6. Modules complémentaires
-
-Le sujet impose au moins deux modules en plus des cinq modules obligatoires. Pour chacun : le besoin, les fonctionnalités, la structure de données et la justification des sous-programmes.
-
-### 6.1 Livraison : dépôt le plus proche et choix du livreur (`distribution_gtk.c`)
-
-**Besoin.** Les modules obligatoires permettent de distribuer sur place, mais pas de livrer. Un bénéficiaire éloigné doit pouvoir recevoir sa commande, et la charge de travail doit être répartie équitablement entre les livreurs.
-
-**Fonctionnalités.**
-- Un bénéficiaire peut activer la livraison et choisir sa ville.
-- À la distribution, le programme trouve le dépôt le plus proche de cette ville.
-- Il affecte à la livraison le livreur du dépôt qui a effectué le moins de livraisons.
-
-**Structures de données.**
-- Un tableau de villes classées du nord au sud : la position dans le tableau sert de distance approchée.
-- Des listes chaînées de dépôts et de livreurs : leur nombre n'est pas connu à l'avance et l'ajout d'un élément est simple.
-
-**Sous-programmes principaux et justification.**
-
-| Sous-programme | Pourquoi il existe |
-|---|---|
-| `depot_plus_proche(rang, ecart)` | Compare l'écart de position entre les villes : un calcul simple, sans coordonnées GPS. |
-| `livreur_choisir(id_depot)` | Répartit la charge en prenant le livreur le moins sollicité du dépôt. |
-| `traiter_une(b, r, q)` | Isole le traitement d'une opération (retrait ou livraison), pour que `traiter_tout` se limite à parcourir le fichier. |
-| `sauvegarder_livreurs()` | Conserve les compteurs de livraisons entre deux lancements. |
-
-### 6.2 Annulation de la dernière demande confirmée (`annulation_gtk.c`)
-
-**Besoin.** Une demande confirmée par erreur (mauvais ID, mauvaise quantité) retire déjà le stock. Sans annulation, le stock reste faux tant qu'on ne corrige pas les fichiers à la main, ce qui contredit l'objectif d'une distribution cohérente.
-
-**Fonctionnalités.**
-- Afficher les demandes confirmées qui n'ont pas encore été distribuées, la plus récente en premier.
-- Annuler la dernière : la quantité est remise dans le stock, l'opération disparaît de `operations.txt` et la demande passe à l'état « Annulé ».
-
-**Structure de données : une pile (LIFO).** On annule toujours l'opération la plus **récente** : c'est exactement le comportement dernier entré, premier sorti. Empiler et dépiler se font en temps constant, sans parcourir la liste. La pile est implémentée par une liste chaînée dont le sommet est le seul point d'accès.
-
-**Sous-programmes principaux et justification.**
-
-| Sous-programme | Pourquoi il existe |
-|---|---|
-| `empiler()` / `depiler()` / `pile_vide()` | Les trois opérations de base d'une pile ; le reste du module ne manipule la pile que par elles. |
-| `charger_pile()` | Reconstruit la pile à partir de `operations.txt` : les autres programmes modifient ce fichier, il faut donc le relire avant chaque annulation. |
-| `ecrire_pile()` | Récursif : écrit le fond en premier pour que la dernière ligne du fichier reste le sommet. |
-| `marquer_demande_annulee()` | Garde `demandes.txt` cohérent : la demande n'apparaît plus comme « Confirmé ». |
-
-**Limite.** Une fois traitée par le module distribution, une opération sort de `operations.txt` : elle ne peut plus être annulée par ce module.
-
----
-
-## 7. Règles de saisie
+## 6. Règles de saisie
 
 - Les ID sont des **entiers strictement positifs** et **uniques** (ressources et bénéficiaires).
-- Les champs numériques (ID, stock, quantité) doivent contenir **uniquement un nombre entier** : `abc`, `12abc` ou un champ vide sont refusés avec un message d'erreur.
 - Les noms contiennent entre 1 et 49 caractères. **N'utilisez jamais le caractère `|`** : il sert de séparateur dans les fichiers.
 - Le stock et les quantités sont des entiers (le stock peut valoir 0, une quantité de demande doit être supérieure à 0).
 - La ville de livraison se **choisit dans la liste** : elle est obligatoire quand « Livraison » est coché.
 
 ---
 
-## 8. Limites connues
+## 7. Limites connues
 
 - **Distance approchée** : le « dépôt le plus proche » est déterminé par la position des villes dans `villes.txt` (classées du nord au sud), pas par une vraie distance en kilomètres.
 - **Pas de gestion du temps** : la distribution n'enregistre ni heure de départ ni heure d'arrivée. Le livreur est choisi selon son nombre de livraisons.
 - **Noms regroupés** : les statistiques regroupent les bénéficiaires et les ressources par nom, car `distributions.txt` stocke les noms et non les ID.
 - **Module ressources** : il garde la liste en mémoire. Si vous le laissez ouvert pendant que le module demandes diminue le stock, une sauvegarde depuis la fenêtre ressources écrasera ces changements. Fermez-le et rouvrez-le avant de modifier les ressources.
+- **Annulation** : seules les demandes pas encore distribuées peuvent être annulées (une opération traitée par la distribution quitte `operations.txt`). Cliquez sur « Actualiser » avant d'annuler si un autre module tourne en même temps.
 - **Suppression d'un bénéficiaire** : les distributions déjà enregistrées gardent son nom ; une opération en attente d'un bénéficiaire supprimé n'est jamais traitée.
-- **Annulation** : seules les demandes pas encore distribuées peuvent être annulées. Le module `annulation` écrit dans `ressources.txt` et `demandes.txt` comme le module `demandes` : fermez puis rouvrez les fenêtres `ressources` et `demandes` après une annulation, sinon une sauvegarde depuis l'ancienne fenêtre écraserait le changement.
